@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f6f43">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>Mi Tenis</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><h1>🎾 Mi Tenis</h1><span id="mode"></span><button id="logout" hidden>Salir</button></header>
+
+<main id="view"></main>
+
+<nav id="tabs">
+  <button data-tab="home" class="on">Inicio</button>
+  <button data-tab="matches">Partidos</button>
+  <button data-tab="players">Rivales</button>
+</nav>
+<button id="fab" aria-label="Añadir">+</button>
+
+<dialog id="dlg"><form method="dialog" id="form"></form></dialog>
+
+<section id="login" hidden>
+  <form id="loginForm">
+    <h2>Entrar</h2>
+    <input id="email" type="email" placeholder="Email" required autocomplete="username">
+    <input id="pass" type="password" placeholder="Contraseña (mín. 6)" required minlength="6" autocomplete="current-password">
+    <button type="submit">Entrar</button>
+    <button type="button" id="signup" class="secondary">Crear cuenta</button>
+    <p id="loginErr" class="err"></p>
+  </form>
+</section>
+
+<script src="config.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
