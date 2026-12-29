@@ -143,6 +143,7 @@ function matchCard(m) {
     <div class="row"><h3 class="who">${avatar(players.find((p) => p.id === m.player_id), 'sm')}vs ${esc(pname(m.player_id))}</h3>${sch ? '<span class="badge S">Programado</span>' : badge(m.result)}</div>
     <div class="mut">${fmtDate(m.date)}${m.time ? ' · ' + esc(m.time) : ''}${m.place ? ' · ' + esc(m.place) : ''}</div>
     <div class="mut">${[comp ? '' : m.competition, m.surface, m.type].filter(Boolean).map(esc).join(' · ')}${m.sets ? ' · <b>' + esc(m.sets) + '</b>' : ''}</div>
+    ${sch ? `<div class="actions left"><button type="button" class="secondary" data-prep="${m.id}">📋 Preparar partido</button></div>` : ''}
   </div>`;
 }
 
@@ -155,6 +156,13 @@ function viewHome() {
   const form = p.filter((m) => m.result).slice(0, 5).map((m) => `<span class="badge ${m.result}">${m.result === 'W' ? 'V' : 'D'}</span>`).join(' ') || '—';
   const bySurf = SURFACES.map((x) => [x, stats(p.filter((m) => m.surface === x))]).filter(([, st]) => st.n);
   const byRival = visiblePlayers().map((r) => [r.name, stats(p.filter((m) => m.player_id === r.id))]).filter(([, st]) => st.n).sort((a, b) => b[1].n - a[1].n).slice(0, 8);
+  const pl = (m) => players.find((x) => x.id === m.player_id) || {};
+  const typeRows = [['Diestros', (m) => pl(m).hand === 'D'], ['Zurdos', (m) => pl(m).hand === 'I'], ['Revés a 1 mano', (m) => pl(m).backhand === '1'], ['Revés a 2 manos', (m) => pl(m).backhand === '2']]
+    .map(([l, f]) => [l, stats(p.filter(f))]).filter(([, st]) => st.n);
+  const withSets = p.filter((m) => m.result && parseSets(m.sets).sets.length), setsOf = (m) => parseSets(m.sets).sets;
+  const clutchRows = [['Ganando el 1.er set', (m) => setsOf(m)[0][0] > setsOf(m)[0][1]], ['Perdiendo el 1.er set (remontadas)', (m) => setsOf(m)[0][0] < setsOf(m)[0][1]],
+    ['Partidos a 3 sets', (m) => setsOf(m).length >= 3], ['Super tie (3.er set a 10)', (m) => setsOf(m)[2] && Math.max(...setsOf(m)[2]) >= 10]]
+    .map(([l, f]) => [l, stats(withSets.filter(f))]).filter(([, st]) => st.n);
   return `<div class="grid">
       <div class="stat"><b>${s.n}</b>Partidos</div><div class="stat"><b>${s.pct}%</b>Victorias</div>
       <div class="stat"><b>${s.w}-${s.l}</b>V-D</div><div class="stat"><b>${streak()}</b>Racha</div></div>
@@ -165,6 +173,8 @@ function viewHome() {
     <h2>Próximos partidos</h2>${up.map(matchCard).join('') || '<p class="mut">Nada programado.</p>'}
     <h2>Por superficie</h2>${bars(bySurf)}
     <h2>Por rival</h2>${bars(byRival)}
+    <h2>Contra qué tipo de rival</h2>${bars(typeRows)}
+    <h2>En los momentos clave</h2>${bars(clutchRows)}<p class="mut">Solo cuenta partidos con los sets anotados. El super tie se detecta si el 3.er set llega a 10 (p. ej. 6-3 4-6 10-8).</p>
     <h2>Mis datos</h2><div class="card"><div class="mut">Descarga una copia de seguridad o tus partidos para Excel.</div>
       <div class="actions left"><button type="button" class="secondary" data-export="json">⬇️ Copia completa (JSON)</button><button type="button" class="secondary" data-export="csv">⬇️ Partidos (CSV)</button></div></div>`;
 }
@@ -294,6 +304,26 @@ function playerForm(id) {
   dlg.showModal();
 }
 
+function prepForm(id) {
+  const m = matches.find((x) => x.id === id), r = players.find((p) => p.id === m.player_id) || { name: pname(m.player_id) };
+  const ms = playedAll().filter((x) => x.player_id === m.player_id && x.id !== m.id), s = stats(ms);
+  const desc = [r.hand === 'I' ? 'Zurdo' : r.hand === 'D' ? 'Diestro' : '', r.backhand === '1' ? 'Revés 1 mano' : r.backhand === '2' ? 'Revés 2 manos' : '', r.style].filter(Boolean).map(esc).join(' · ');
+  const box = (t, v) => (v ? `<div class="card pre"><div class="mut">${t}</div>${esc(v)}</div>` : '');
+  const notes = ms.filter((x) => x.notes).slice(0, 3).map((x) => `<div class="card pre"><div class="row"><span class="mut">${fmtDate(x.date)}${x.competition ? ' · ' + esc(x.competition) : ''}${x.sets ? ' · ' + esc(x.sets) : ''}</span>${badge(x.result)}</div>${esc(x.notes)}</div>`).join('');
+  const hasInfo = r.strengths || r.weaknesses || r.notes;
+  form.innerHTML = `<h2>Preparar: vs ${esc(r.name)}</h2>
+    <p class="mut">${fmtDate(m.date)}${m.time ? ' · ' + esc(m.time) : ''}${m.place ? ' · ' + esc(m.place) : ''}${m.surface ? ' · ' + esc(m.surface) : ''}</p>
+    <div class="photo">${avatar(r, 'lg')}<div class="mut">${desc || 'Sin datos de juego'}</div></div>
+    ${box('💪 Puntos fuertes', r.strengths)}${box('🎯 Puntos débiles', r.weaknesses)}${box('📝 Notas del rival', r.notes)}
+    ${hasInfo ? '' : '<p class="mut">Aún no hay puntos fuertes ni débiles. Añádelos en su ficha, en Rivales.</p>'}
+    <h2>Cabeza a cabeza</h2>${h2h(ms, s)}
+    ${notes ? '<h2>Tus notas de partidos anteriores</h2>' + notes : ''}
+    <div class="actions"><button type="button" class="secondary" onclick="dlg.close()">Cerrar</button><button type="button" id="prepEdit">Editar partido</button></div>`;
+  form.onsubmit = null;
+  $('#prepEdit').onclick = () => { dlg.close(); matchForm(id); };
+  dlg.showModal();
+}
+
 function matchForm(id) {
   const m = id ? matches.find((x) => x.id === id) : { status: 'played', date: new Date().toISOString().slice(0, 10), competition: comp };
   const manual = m.result && parseSets(m.sets).result !== m.result ? m.result : ''; // resultado fijado a mano (sin sets, o distinto de los sets)
@@ -362,6 +392,8 @@ $('#view').addEventListener('change', onFilter);
 $('#view').onclick = (e) => {
   const x = e.target.closest('[data-export]');
   if (x) return exportData(x.dataset.export);
+  const pr = e.target.closest('[data-prep]');
+  if (pr) return prepForm(pr.dataset.prep);
   const m =e.target.closest('[data-match]'), p = e.target.closest('[data-player]');
   if (m) matchForm(m.dataset.match); else if (p) playerForm(p.dataset.player);
 };

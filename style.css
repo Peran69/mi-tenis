@@ -69,3 +69,4 @@ button.danger{background:none;color:var(--red);border:1px solid var(--red);borde
 header{flex-wrap:wrap}
 .chip{flex:none;background:#0003;color:#fff;border:0;border-radius:99px;padding:6px 13px;font-size:.88rem;white-space:nowrap}
 .chip.on{background:#fff;color:var(--g);font-weight:700}
+.pre{white-space:pre-wrap}

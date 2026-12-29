@@ -1,6 +1,6 @@
 // Service worker mínimo: permite instalar la app y abrirla aunque la red falle.
 // Red primero (siempre intenta la versión más nueva); la caché solo sirve si no hay conexión.
-const C = 'tenis-v8', FILES = ['./', 'index.html', 'style.css', 'app.js', 'config.js', 'icon.svg', 'apple-touch-icon.png'];
+const C = 'tenis-v9', FILES = ['./', 'index.html', 'style.css', 'app.js', 'config.js', 'icon.svg', 'apple-touch-icon.png'];
 self.addEventListener('install', (e) => {
   self.skipWaiting(); // la versión nueva toma el control sin esperar a cerrar la app
   e.waitUntil(caches.open(C).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))));
