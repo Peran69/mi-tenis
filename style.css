@@ -59,3 +59,8 @@ button.danger{background:none;color:var(--red);border:1px solid var(--red);borde
 .h2hg .stat b{font-size:1.15rem}
 .h2hl{margin-top:8px;border-top:1px solid var(--bd)}
 .h2hr{padding:7px 0;border-bottom:1px solid var(--bd);font-size:.88rem}
+.filters{margin-bottom:10px}
+.filters input{margin-bottom:8px}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.three select{margin:0;padding:9px 6px;font-size:.88rem}
+.actions.left{justify-content:flex-start;margin-top:10px}

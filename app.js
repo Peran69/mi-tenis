@@ -146,17 +146,67 @@ function viewHome() {
     <div class="card">${monthlyChart(p.filter((m) => m.result))}</div>
     <h2>Próximos partidos</h2>${up.map(matchCard).join('') || '<p class="mut">Nada programado.</p>'}
     <h2>Por superficie</h2>${bars(bySurf)}
-    <h2>Por rival</h2>${bars(byRival)}`;
+    <h2>Por rival</h2>${bars(byRival)}
+    <h2>Mis datos</h2><div class="card"><div class="mut">Descarga una copia de seguridad o tus partidos para Excel.</div>
+      <div class="actions left"><button type="button" class="secondary" data-export="json">⬇️ Copia completa (JSON)</button><button type="button" class="secondary" data-export="csv">⬇️ Partidos (CSV)</button></div></div>`;
+}
+
+const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+let flt = { q: '', res: '', surf: '', type: '' }, pq = '';
+
+function matchList() {
+  const q = norm(flt.q);
+  const all = [...upcoming(), ...played()].filter((m) => {
+    if (q && !norm([pname(m.player_id), m.place, m.notes].join(' ')).includes(q)) return false;
+    if (flt.res === 'S' ? m.status !== 'scheduled' : flt.res && !(m.status === 'played' && m.result === flt.res)) return false;
+    return (!flt.surf || m.surface === flt.surf) && (!flt.type || m.type === flt.type);
+  });
+  if (!all.length) return `<div class="empty">${matches.length ? 'Ningún partido coincide con los filtros.' : 'Aún no hay partidos.<br>Pulsa + para añadir el primero.'}</div>`;
+  const s = stats(all.filter((m) => m.status === 'played'));
+  const sum = s.n ? ` · ${s.w}V-${s.l}D (${s.pct}%)` : '';
+  return `<p class="mut">${all.length} partido${all.length > 1 ? 's' : ''}${sum}</p>` + all.map(matchCard).join('');
 }
 
 function viewMatches() {
-  const all = [...upcoming(), ...played()];
-  return all.map(matchCard).join('') || '<div class="empty">Aún no hay partidos.<br>Pulsa + para añadir el primero.</div>';
+  const sel = (id, label, list, v) => `<select id="${id}" aria-label="${label}"><option value="">${label}</option>${list.map(([k, t]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+  return `<div class="filters"><input id="fq" type="search" placeholder="🔍 Buscar rival, lugar o notas" value="${esc(flt.q)}">
+    <div class="three">${sel('fres', 'Resultado', [['W', 'Victorias'], ['L', 'Derrotas'], ['S', 'Programados']], flt.res)}
+    ${sel('fsurf', 'Superficie', SURFACES.map((x) => [x, x]), flt.surf)}${sel('ftype', 'Tipo', TYPES.map((x) => [x, x]), flt.type)}</div></div>
+    <div id="mlist">${matchList()}</div>`;
+}
+
+/* ---------- Exportar datos ---------- */
+async function saveFile(name, mime, text) {
+  const file = new File([text], name, { type: mime });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+function exportData(kind) {
+  const day = new Date().toISOString().slice(0, 10);
+  if (kind === 'json') {
+    return saveFile(`mi-tenis-copia-${day}.json`, 'application/json', JSON.stringify({ exportado: new Date().toISOString(), players, matches }, null, 2));
+  }
+  const cols = ['Fecha', 'Hora', 'Rival', 'Lugar', 'Superficie', 'Tipo', 'Estado', 'Sets', 'Resultado', 'Notas'];
+  const q = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const rows = [...matches].sort((a, b) => a.date.localeCompare(b.date)).map((m) =>
+    [m.date, m.time, pname(m.player_id), m.place, m.surface, m.type, m.status === 'played' ? 'Jugado' : 'Programado', m.sets, m.result === 'W' ? 'Victoria' : m.result === 'L' ? 'Derrota' : '', m.notes].map(q).join(';'));
+  return saveFile(`mi-tenis-partidos-${day}.csv`, 'text/csv', '\ufeff' + [cols.map(q).join(';'), ...rows].join('\r\n'));
 }
 
 function viewPlayers() {
-  if (!players.length) return '<div class="empty">Aún no hay rivales.<br>Pulsa + para añadir uno.</div>';
-  return [...players].sort((a, b) => a.name.localeCompare(b.name)).map((r) => {
+  return `<div class="filters"><input id="pq" type="search" placeholder="🔍 Buscar rival" value="${esc(pq)}"></div><div id="plist">${playerList()}</div>`;
+}
+
+function playerList() {
+  const list = players.filter((r) => !pq || norm([r.name, r.style, r.strengths, r.weaknesses, r.notes].join(' ')).includes(norm(pq)));
+  if (!list.length) return `<div class="empty">${players.length ? 'Ningún rival coincide.' : 'Aún no hay rivales.<br>Pulsa + para añadir uno.'}</div>`;
+  return [...list].sort((a, b) => a.name.localeCompare(b.name)).map((r) => {
     const s = stats(played().filter((m) => m.player_id === r.id));
     const desc = [r.hand === 'I' ? 'Zurdo' : r.hand === 'D' ? 'Diestro' : '', r.backhand === '1' ? 'Revés 1 mano' : r.backhand === '2' ? 'Revés 2 manos' : '', r.style].filter(Boolean).map(esc).join(' · ');
     return `<div class="card tap pc" data-player="${r.id}">${avatar(r)}<div class="grow"><div class="row"><h3>${esc(r.name)}</h3><span class="badge">${s.w}V-${s.l}D</span></div><div class="mut">${desc || 'Sin ficha'}</div></div></div>`;
@@ -228,6 +278,7 @@ function playerForm(id) {
 
 function matchForm(id) {
   const m = id ? matches.find((x) => x.id === id) : { status: 'played', date: new Date().toISOString().slice(0, 10) };
+  const manual = m.result && parseSets(m.sets).result !== m.result ? m.result : ''; // resultado fijado a mano (sin sets, o distinto de los sets)
   form.innerHTML = `<h2>${id ? 'Editar partido' : 'Nuevo partido'}</h2>
     <div class="two"><div><label>Estado</label><select name="status"><option value="played" ${m.status === 'played' ? 'selected' : ''}>Jugado</option><option value="scheduled" ${m.status === 'scheduled' ? 'selected' : ''}>Programado</option></select></div>
     <div><label>Fecha</label><input type="date" name="date" required value="${esc(m.date)}"></div></div>
@@ -236,16 +287,17 @@ function matchForm(id) {
     <div class="two"><div><label>Hora</label><input type="time" name="time" value="${esc(m.time)}"></div><div><label>Lugar / club</label><input name="place" value="${esc(m.place)}"></div></div>
     <div class="two"><div><label>Superficie</label><select name="surface">${opts(SURFACES, m.surface)}</select></div><div><label>Tipo</label><select name="type">${opts(TYPES, m.type)}</select></div></div>
     <label>Resultado por sets (tus juegos primero)</label><input name="sets" placeholder="6-4 3-6 7-5" value="${esc(m.sets)}">
+    <label>Victoria / derrota</label><select name="res"><option value="">Automático (según los sets)</option><option value="W" ${manual === 'W' ? 'selected' : ''}>Victoria</option><option value="L" ${manual === 'L' ? 'selected' : ''}>Derrota</option></select>
     <label>Notas / sensaciones</label><textarea name="notes" rows="3">${esc(m.notes)}</textarea>
     <div class="actions">${id ? '<button type="button" class="danger" id="del">Borrar</button>' : ''}${closeBtn}<button type="submit">Guardar</button></div>`;
   form.onsubmit = async (e) => {
     e.preventDefault();
-    const { rival, ...f } = Object.fromEntries(new FormData(form));
+    const { rival, res, ...f } = Object.fromEntries(new FormData(form));
     await run(async () => {
       const name = rival.trim();
       let p = players.find((x) => x.name.toLowerCase() === name.toLowerCase());
       if (!p) { p = { id: uid(), name }; await store.save('players', p); }
-      const { result } = parseSets(f.sets);
+      const result = res || parseSets(f.sets).result; // lo elegido a mano manda sobre los sets
       await store.save('matches', { ...f, id: id || uid(), player_id: p.id, result: f.status === 'played' ? result : null });
     });
   };
@@ -261,8 +313,21 @@ window.dlg = dlg;
 /* ---------- Eventos ---------- */
 $('#tabs').onclick = (e) => { if (e.target.dataset.tab) { tab = e.target.dataset.tab; render(); } };
 $('#fab').onclick = () => (tab === 'players' ? playerForm() : matchForm());
+const onFilter = (e) => {
+  if (tab === 'matches' && ['fq', 'fres', 'fsurf', 'ftype'].includes(e.target.id)) {
+    flt = { q: $('#fq').value, res: $('#fres').value, surf: $('#fsurf').value, type: $('#ftype').value };
+    $('#mlist').innerHTML = matchList();
+  } else if (tab === 'players' && e.target.id === 'pq') {
+    pq = e.target.value;
+    $('#plist').innerHTML = playerList();
+  }
+};
+$('#view').addEventListener('input', onFilter);
+$('#view').addEventListener('change', onFilter);
 $('#view').onclick = (e) => {
-  const m = e.target.closest('[data-match]'), p = e.target.closest('[data-player]');
+  const x = e.target.closest('[data-export]');
+  if (x) return exportData(x.dataset.export);
+  const m =e.target.closest('[data-match]'), p = e.target.closest('[data-player]');
   if (m) matchForm(m.dataset.match); else if (p) playerForm(p.dataset.player);
 };
 
