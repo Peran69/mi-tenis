@@ -87,6 +87,7 @@ function streak() {
   return (l[0].result === 'W' ? 'V' : 'D') + n;
 }
 
+const fmtDur = (min) => { const h = Math.floor(min / 60), r = min % 60; return [h ? h + ' h' : '', r ? r + ' min' : ''].filter(Boolean).join(' '); };
 const initials = (n) => String(n || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 const avatar = (r, cls = '') => r && r.photo
   ? `<img class="av ${cls}" src="${esc(r.photo)}" alt="">`
@@ -142,7 +143,7 @@ function matchCard(m) {
   return `<div class="card tap" data-match="${m.id}">
     <div class="row"><h3 class="who">${avatar(players.find((p) => p.id === m.player_id), 'sm')}vs ${esc(pname(m.player_id))}</h3>${sch ? '<span class="badge S">Programado</span>' : badge(m.result)}</div>
     <div class="mut">${fmtDate(m.date)}${m.time ? ' · ' + esc(m.time) : ''}${m.place ? ' · ' + esc(m.place) : ''}</div>
-    <div class="mut">${[comp ? '' : m.competition, m.surface, m.type].filter(Boolean).map(esc).join(' · ')}${m.sets ? ' · <b>' + esc(m.sets) + '</b>' : ''}</div>
+    <div class="mut">${[comp ? '' : m.competition, m.surface, m.type].filter(Boolean).map(esc).join(' · ')}${m.sets ? ' · <b>' + esc(m.sets) + '</b>' : ''}${m.duration ? ' · ⏱ ' + fmtDur(m.duration) : ''}</div>
     ${sch ? `<div class="actions left"><button type="button" class="secondary" data-prep="${m.id}">📋 Preparar partido</button></div>` : ''}
   </div>`;
 }
@@ -159,6 +160,10 @@ function viewHome() {
   const pl = (m) => players.find((x) => x.id === m.player_id) || {};
   const typeRows = [['Diestros', (m) => pl(m).hand === 'D'], ['Zurdos', (m) => pl(m).hand === 'I'], ['Revés a 1 mano', (m) => pl(m).backhand === '1'], ['Revés a 2 manos', (m) => pl(m).backhand === '2']]
     .map(([l, f]) => [l, stats(p.filter(f))]).filter(([, st]) => st.n);
+  const withDur = p.filter((m) => m.result && m.duration > 0);
+  const durRows = [['Menos de 1 h 30', (m) => m.duration < 90], ['De 1 h 30 a 2 h', (m) => m.duration >= 90 && m.duration <= 120], ['Más de 2 h', (m) => m.duration > 120]]
+    .map(([l, f]) => [l, stats(withDur.filter(f))]).filter(([, st]) => st.n);
+  const durAvg = withDur.length ? `Duración media: ${fmtDur(Math.round(withDur.reduce((a, m) => a + m.duration, 0) / withDur.length))} (${withDur.length} partido${withDur.length > 1 ? 's' : ''} con duración anotada).` : 'Anota la duración al editar un partido para ver cómo rindes según lo largo que sea.';
   const withSets = p.filter((m) => m.result && parseSets(m.sets).sets.length), setsOf = (m) => parseSets(m.sets).sets;
   const clutchRows = [['Ganando el 1.er set', (m) => setsOf(m)[0][0] > setsOf(m)[0][1]], ['Perdiendo el 1.er set (remontadas)', (m) => setsOf(m)[0][0] < setsOf(m)[0][1]],
     ['Partidos a 3 sets', (m) => setsOf(m).length >= 3], ['Super tie (3.er set a 10)', (m) => setsOf(m)[2] && Math.max(...setsOf(m)[2]) >= 10]]
@@ -174,6 +179,7 @@ function viewHome() {
     <h2>Por superficie</h2>${bars(bySurf)}
     <h2>Por rival</h2>${bars(byRival)}
     <h2>Contra qué tipo de rival</h2>${bars(typeRows)}
+    <h2>Según la duración del partido</h2>${bars(durRows)}<p class="mut">${durAvg}</p>
     <h2>En los momentos clave</h2>${bars(clutchRows)}<p class="mut">Solo cuenta partidos con los sets anotados. El super tie se detecta si el 3.er set llega a 10 (p. ej. 6-3 4-6 10-8).</p>
     <h2>Mis datos</h2><div class="card"><div class="mut">Descarga una copia de seguridad o tus partidos para Excel.</div>
       <div class="actions left"><button type="button" class="secondary" data-export="json">⬇️ Copia completa (JSON)</button><button type="button" class="secondary" data-export="csv">⬇️ Partidos (CSV)</button></div></div>`;
@@ -220,10 +226,10 @@ function exportData(kind) {
   if (kind === 'json') {
     return saveFile(`mi-tenis-copia-${day}.json`, 'application/json', JSON.stringify({ exportado: new Date().toISOString(), players, matches }, null, 2));
   }
-  const cols = ['Fecha', 'Hora', 'Rival', 'Competición', 'Lugar', 'Superficie', 'Tipo', 'Estado', 'Sets', 'Resultado', 'Notas'];
+  const cols = ['Fecha', 'Hora', 'Rival', 'Competición', 'Lugar', 'Superficie', 'Tipo', 'Estado', 'Sets', 'Duración (min)', 'Resultado', 'Notas'];
   const q = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
   const rows = [...matches].sort((a, b) => a.date.localeCompare(b.date)).map((m) =>
-    [m.date, m.time, pname(m.player_id), m.competition, m.place, m.surface, m.type, m.status === 'played' ? 'Jugado' : 'Programado', m.sets, m.result === 'W' ? 'Victoria' : m.result === 'L' ? 'Derrota' : '', m.notes].map(q).join(';'));
+    [m.date, m.time, pname(m.player_id), m.competition, m.place, m.surface, m.type, m.status === 'played' ? 'Jugado' : 'Programado', m.sets, m.duration, m.result === 'W' ? 'Victoria' : m.result === 'L' ? 'Derrota' : '', m.notes].map(q).join(';'));
   return saveFile(`mi-tenis-partidos-${day}.csv`, 'text/csv', '\ufeff' + [cols.map(q).join(';'), ...rows].join('\r\n'));
 }
 
@@ -252,7 +258,7 @@ function h2h(ms, s) { // cabeza a cabeza contra un rival; ms = partidos jugados,
   ms.forEach((m) => parseSets(m.sets).sets.forEach(([a, b]) => { a > b ? sw++ : b > a && sl++; gw += a; gl += b; }));
   const known = sw + sl > 0;
   const form = ms.filter((m) => m.result).slice(0, 5).map((m) => `<span class="badge ${m.result}">${m.result === 'W' ? 'V' : 'D'}</span>`).join(' ');
-  const rows = ms.map((m) => `<div class="row h2hr"><span>${fmtDate(m.date)}${m.competition ? ' · ' + esc(m.competition) : ''}${m.surface ? ' · ' + esc(m.surface) : ''}</span><span>${m.sets ? '<b>' + esc(m.sets) + '</b> ' : ''}${badge(m.result)}</span></div>`).join('');
+  const rows = ms.map((m) => `<div class="row h2hr"><span>${fmtDate(m.date)}${m.competition ? ' · ' + esc(m.competition) : ''}${m.surface ? ' · ' + esc(m.surface) : ''}</span><span>${m.sets ? '<b>' + esc(m.sets) + '</b> ' : ''}${m.duration ? '⏱ ' + fmtDur(m.duration) + ' ' : ''}${badge(m.result)}</span></div>`).join('');
   return `<div class="card h2h">
     <div class="grid h2hg"><div class="stat"><b>${s.w}-${s.l}</b>V-D</div><div class="stat"><b>${s.pct}%</b>Victorias</div>
       <div class="stat"><b>${known ? sw + '-' + sl : '—'}</b>Sets</div><div class="stat"><b>${known ? gw + '-' + gl : '—'}</b>Juegos</div></div>
@@ -338,6 +344,7 @@ function matchForm(id) {
     <div class="two"><div><label>Hora</label><input type="time" name="time" value="${esc(m.time)}"></div><div><label>Lugar / club</label><input name="place" value="${esc(m.place)}"></div></div>
     <div class="two"><div><label>Superficie</label><select name="surface">${opts(SURFACES, m.surface)}</select></div><div><label>Tipo</label><select name="type">${opts(TYPES, m.type)}</select></div></div>
     <label>Resultado por sets (tus juegos primero)</label><input name="sets" placeholder="6-4 3-6 7-5" value="${esc(m.sets)}">
+    <label>Duración del partido (minutos)</label><input type="number" name="duration" min="0" max="600" step="5" inputmode="numeric" placeholder="90" value="${esc(m.duration)}">
     <label>Victoria / derrota</label><select name="res"><option value="">Automático (según los sets)</option><option value="W" ${manual === 'W' ? 'selected' : ''}>Victoria</option><option value="L" ${manual === 'L' ? 'selected' : ''}>Derrota</option></select>
     <label>Notas / sensaciones</label><textarea name="notes" rows="3">${esc(m.notes)}</textarea>
     <div class="actions">${id ? '<button type="button" class="danger" id="del">Borrar</button>' : ''}${closeBtn}<button type="submit">Guardar</button></div>`;
@@ -353,6 +360,7 @@ function matchForm(id) {
       const typed = (f.competition === '__new' ? competition_new : f.competition).trim();
       if (!typed) throw new Error('Escribe el nombre de la competición');
       f.competition = compList().find((c) => c.toLowerCase() === typed.toLowerCase()) || typed; // evita duplicados por mayúsculas
+      f.duration = f.duration === '' ? null : +f.duration;
       await store.save('matches', { ...f, id: id || uid(), player_id: p.id, result: f.status === 'played' ? result : null });
     });
   };
