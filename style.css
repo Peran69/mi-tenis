@@ -40,3 +40,17 @@ button.danger{background:none;color:var(--red);border:1px solid var(--red);borde
 .err{color:var(--red);font-size:.88rem}
 .empty{text-align:center;color:var(--mut);padding:30px 0}
 .tap{cursor:pointer}
+.av{width:44px;height:44px;border-radius:50%;object-fit:cover;background:var(--g2);color:var(--g);display:inline-flex;align-items:center;justify-content:center;font-weight:700;flex:none}
+.av.sm{width:26px;height:26px;font-size:.7rem;margin-right:8px;vertical-align:middle}
+.av.lg{width:84px;height:84px;font-size:1.6rem}
+.pc{display:flex;align-items:center;gap:12px}
+.grow{flex:1;min-width:0}
+.who{display:flex;align-items:center}
+.photo{display:flex;align-items:center;gap:14px;margin:6px 0 12px}
+.photo>div{display:flex;flex-direction:column;gap:6px}
+.chart{width:100%;height:auto;display:block}
+.chart .gl{stroke:var(--bd);stroke-width:1}
+.chart .ax{fill:var(--mut);font-size:9px}
+.chart .ln{fill:none;stroke:var(--g);stroke-width:2;stroke-linejoin:round}
+.chart .dw{fill:var(--g)}.chart .dl{fill:var(--red)}
+.chart .bw{fill:var(--g)}.chart .bl{fill:var(--red)}

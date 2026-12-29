@@ -11,8 +11,12 @@ create table if not exists players (
   weaknesses text,
   contact text,
   notes text,
+  photo text,         -- foto del rival (JPEG pequeño en base64)
   created_at timestamptz default now()
 );
+
+-- Si la tabla players ya existía, añade la columna de foto:
+alter table players add column if not exists photo text;
 
 create table if not exists matches (
   id uuid primary key,

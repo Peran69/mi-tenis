@@ -70,6 +70,47 @@ function streak() {
   return (l[0].result === 'W' ? 'V' : 'D') + n;
 }
 
+const initials = (n) => String(n || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+const avatar = (r, cls = '') => r && r.photo
+  ? `<img class="av ${cls}" src="${esc(r.photo)}" alt="">`
+  : `<span class="av ${cls}">${esc(initials(r && r.name))}</span>`;
+
+/* ---------- Gráficos (SVG sin librerías) ---------- */
+const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+function winPctChart(list) { // list: partidos jugados, del más antiguo al más reciente
+  const L = list.slice(-30);
+  if (L.length < 2) return '<p class="mut">Necesitas al menos 2 partidos con resultado.</p>';
+  const W = 320, H = 150, px = 28, py = 14, iw = W - px - 8, ih = H - py - 26;
+  const all = list; let w = 0;
+  const pcts = all.map((m, i) => { if (m.result === 'W') w++; return Math.round((100 * w) / (i + 1)); }).slice(-30);
+  const X = (i) => px + (iw * i) / (L.length - 1), Y = (v) => py + ih - (ih * v) / 100;
+  const grid = [0, 50, 100].map((v) => `<line x1="${px}" x2="${W - 8}" y1="${Y(v)}" y2="${Y(v)}" class="gl"/><text x="${px - 4}" y="${Y(v) + 3}" text-anchor="end" class="ax">${v}%</text>`).join('');
+  const line = pcts.map((v, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join(' ');
+  const dots = L.map((m, i) => `<circle cx="${X(i).toFixed(1)}" cy="${Y(pcts[i]).toFixed(1)}" r="3.5" class="${m.result === 'W' ? 'dw' : 'dl'}"/>`).join('');
+  const d0 = fmtDate(L[0].date), d1 = fmtDate(L[L.length - 1].date);
+  return `<svg viewBox="0 0 ${W} ${H}" class="chart">${grid}<path d="${line}" class="ln"/>${dots}
+    <text x="${px}" y="${H - 6}" class="ax">${esc(d0)}</text><text x="${W - 8}" y="${H - 6}" text-anchor="end" class="ax">${esc(d1)}</text></svg>
+    <div class="mut">% de victorias acumulado · ahora ${pcts[pcts.length - 1]}% · punto verde = victoria, rojo = derrota</div>`;
+}
+
+function monthlyChart(list) {
+  const now = new Date(), keys = [];
+  for (let i = 5; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); keys.push([d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'), MONTHS[d.getMonth()]]); }
+  const data = keys.map(([k, lab]) => { const s = stats(list.filter((m) => m.date.startsWith(k))); return { lab, w: s.w, l: s.l }; });
+  const max = Math.max(1, ...data.map((d) => d.w + d.l));
+  const W = 320, H = 140, base = H - 22, bw = 30, step = (W - 20) / 6;
+  const bars = data.map((d, i) => {
+    const x = 10 + step * i + (step - bw) / 2, hw = ((base - 14) * d.w) / max, hl = ((base - 14) * d.l) / max;
+    return `<rect x="${x}" y="${base - hw}" width="${bw}" height="${hw}" class="bw"/>
+      <rect x="${x}" y="${base - hw - hl}" width="${bw}" height="${hl}" class="bl"/>
+      ${d.w + d.l ? `<text x="${x + bw / 2}" y="${base - hw - hl - 3}" text-anchor="middle" class="ax">${d.w}-${d.l}</text>` : ''}
+      <text x="${x + bw / 2}" y="${H - 6}" text-anchor="middle" class="ax">${d.lab}</text>`;
+  }).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" class="chart"><line x1="10" x2="${W - 10}" y1="${base}" y2="${base}" class="gl"/>${bars}</svg>
+    <div class="mut">Partidos por mes (V-D) · verde = victorias, rojo = derrotas</div>`;
+}
+
 const badge = (r) => (r ? `<span class="badge ${r}">${r === 'W' ? 'Victoria' : 'Derrota'}</span>` : '');
 
 /* ---------- Vistas ---------- */
@@ -81,7 +122,7 @@ function render() {
 function matchCard(m) {
   const sch = m.status === 'scheduled';
   return `<div class="card tap" data-match="${m.id}">
-    <div class="row"><h3>vs ${esc(pname(m.player_id))}</h3>${sch ? '<span class="badge S">Programado</span>' : badge(m.result)}</div>
+    <div class="row"><h3 class="who">${avatar(players.find((p) => p.id === m.player_id), 'sm')}vs ${esc(pname(m.player_id))}</h3>${sch ? '<span class="badge S">Programado</span>' : badge(m.result)}</div>
     <div class="mut">${fmtDate(m.date)}${m.time ? ' · ' + esc(m.time) : ''}${m.place ? ' · ' + esc(m.place) : ''}</div>
     <div class="mut">${[m.surface, m.type].filter(Boolean).map(esc).join(' · ')}${m.sets ? ' · <b>' + esc(m.sets) + '</b>' : ''}</div>
   </div>`;
@@ -100,6 +141,9 @@ function viewHome() {
       <div class="stat"><b>${s.n}</b>Partidos</div><div class="stat"><b>${s.pct}%</b>Victorias</div>
       <div class="stat"><b>${s.w}-${s.l}</b>V-D</div><div class="stat"><b>${streak()}</b>Racha</div></div>
     <div class="card"><div class="mut">Últimos 5</div>${form}</div>
+    <h2>Evolución</h2>
+    <div class="card">${winPctChart([...p].reverse().filter((m) => m.result))}</div>
+    <div class="card">${monthlyChart(p.filter((m) => m.result))}</div>
     <h2>Próximos partidos</h2>${up.map(matchCard).join('') || '<p class="mut">Nada programado.</p>'}
     <h2>Por superficie</h2>${bars(bySurf)}
     <h2>Por rival</h2>${bars(byRival)}`;
@@ -115,7 +159,7 @@ function viewPlayers() {
   return [...players].sort((a, b) => a.name.localeCompare(b.name)).map((r) => {
     const s = stats(played().filter((m) => m.player_id === r.id));
     const desc = [r.hand === 'I' ? 'Zurdo' : r.hand === 'D' ? 'Diestro' : '', r.backhand === '1' ? 'Revés 1 mano' : r.backhand === '2' ? 'Revés 2 manos' : '', r.style].filter(Boolean).map(esc).join(' · ');
-    return `<div class="card tap" data-player="${r.id}"><div class="row"><h3>${esc(r.name)}</h3><span class="badge">${s.w}V-${s.l}D</span></div><div class="mut">${desc || 'Sin ficha'}</div></div>`;
+    return `<div class="card tap pc" data-player="${r.id}">${avatar(r)}<div class="grow"><div class="row"><h3>${esc(r.name)}</h3><span class="badge">${s.w}V-${s.l}D</span></div><div class="mut">${desc || 'Sin ficha'}</div></div></div>`;
   }).join('');
 }
 
@@ -124,12 +168,28 @@ const dlg = $('#dlg'), form = $('#form');
 const opts = (list, sel) => ['', ...list].map((x) => `<option ${x === sel ? 'selected' : ''}>${esc(x)}</option>`).join('');
 const closeBtn = '<button type="button" class="secondary" onclick="dlg.close()">Cancelar</button>';
 
+async function resizeImg(file, size = 320) { // recorta al centro en cuadrado y comprime a JPEG
+  const img = new Image();
+  img.src = URL.createObjectURL(file);
+  await img.decode();
+  const s = Math.min(img.naturalWidth, img.naturalHeight), c = document.createElement('canvas');
+  c.width = c.height = size;
+  c.getContext('2d').drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, size, size);
+  URL.revokeObjectURL(img.src);
+  return c.toDataURL('image/jpeg', 0.8);
+}
+
 function playerForm(id) {
   const r = players.find((p) => p.id === id) || {};
   const matchesOf = id ? played().filter((m) => m.player_id === id) : [];
   const s = stats(matchesOf);
   form.innerHTML = `<h2>${id ? esc(r.name) : 'Nuevo rival'}</h2>
     ${id ? `<p class="mut">Balance: ${s.w}V-${s.l}D (${s.pct}%) · ${matchesOf.length} partidos jugados</p>` : ''}
+    <div class="photo">${avatar(r, 'lg')}<div>
+      <input type="file" id="photoFile" accept="image/*" capture="user" hidden>
+      <button type="button" class="secondary" id="photoBtn">📷 ${r.photo ? 'Cambiar foto' : 'Hacer / elegir foto'}</button>
+      ${r.photo ? '<button type="button" class="secondary" id="photoDel">Quitar</button>' : ''}</div></div>
+    <input type="hidden" name="photo" id="photoVal" value="${esc(r.photo)}">
     <label>Nombre</label><input name="name" required value="${esc(r.name)}">
     <div class="two"><div><label>Mano</label><select name="hand"><option value="">?</option><option value="D" ${r.hand === 'D' ? 'selected' : ''}>Diestro</option><option value="I" ${r.hand === 'I' ? 'selected' : ''}>Zurdo</option></select></div>
     <div><label>Revés</label><select name="backhand"><option value="">?</option><option value="1" ${r.backhand === '1' ? 'selected' : ''}>1 mano</option><option value="2" ${r.backhand === '2' ? 'selected' : ''}>2 manos</option></select></div></div>
@@ -139,6 +199,10 @@ function playerForm(id) {
     <label>Contacto</label><input name="contact" value="${esc(r.contact)}">
     <label>Notas</label><textarea name="notes" rows="2">${esc(r.notes)}</textarea>
     <div class="actions">${id ? '<button type="button" class="danger" id="del">Borrar</button>' : ''}${closeBtn}<button type="submit">Guardar</button></div>`;
+  const setPhoto = (v) => { $('#photoVal').value = v; form.querySelector('.photo .av').outerHTML = avatar({ name: $('input[name=name]').value, photo: v }, 'lg'); };
+  $('#photoBtn').onclick = () => $('#photoFile').click();
+  $('#photoFile').onchange = async (e) => { const f = e.target.files[0]; if (f) { try { setPhoto(await resizeImg(f)); } catch { alert('No se pudo leer la imagen'); } } };
+  if (r.photo) $('#photoDel').onclick = () => setPhoto('');
   form.onsubmit = async (e) => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(form));
