@@ -47,8 +47,25 @@ async function load() {
 /* ---------- Utilidades ---------- */
 const pname = (id) => players.find((p) => p.id === id)?.name || '—';
 const fmtDate = (d) => new Date(d + 'T12:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
-const played = () => matches.filter((m) => m.status === 'played').sort((a, b) => b.date.localeCompare(a.date));
-const upcoming = () => matches.filter((m) => m.status === 'scheduled').sort((a, b) => a.date.localeCompare(b.date));
+/* Competición activa ('' = todas). Todo lo que se ve (inicio, partidos, rivales) se filtra por ella. */
+const DEFAULT_COMPS = ['Liga Sant Jordi', 'Liga Roda de Bara', 'Amigos'];
+let comp = localStorage.getItem('tenis_comp') || '';
+const compList = () => [...new Set([...DEFAULT_COMPS, ...matches.map((m) => m.competition).filter(Boolean)])];
+const inComp = (m) => !comp || m.competition === comp;
+const playedAll = () => matches.filter((m) => m.status === 'played').sort((a, b) => b.date.localeCompare(a.date));
+const played = () => playedAll().filter(inComp);
+const upcoming = () => matches.filter((m) => m.status === 'scheduled' && inComp(m)).sort((a, b) => a.date.localeCompare(b.date));
+// rivales visibles: los que han jugado en la competición activa, más los que aún no tienen ningún partido
+const visiblePlayers = () => (!comp ? players : players.filter((r) => {
+  const own = matches.filter((m) => m.player_id === r.id);
+  return !own.length || own.some(inComp);
+}));
+
+function renderComps() {
+  if (comp && !compList().includes(comp)) comp = '';
+  const chip = (v, t) => `<button type="button" class="chip ${comp === v ? 'on' : ''}" data-comp="${esc(v)}">${esc(t)}</button>`;
+  $('#comps').innerHTML = chip('', 'Todas') + compList().map((c) => chip(c, c.replace(/^Liga /, ''))).join('');
+}
 
 function parseSets(txt) {
   const sets = [...(txt || '').matchAll(/(\d+)\s*[-/:]\s*(\d+)/g)].map((m) => [+m[1], +m[2]]);
@@ -115,6 +132,7 @@ const badge = (r) => (r ? `<span class="badge ${r}">${r === 'W' ? 'Victoria' : '
 
 /* ---------- Vistas ---------- */
 function render() {
+  renderComps();
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
   $('#view').innerHTML = { home: viewHome, matches: viewMatches, players: viewPlayers }[tab]();
 }
@@ -124,7 +142,7 @@ function matchCard(m) {
   return `<div class="card tap" data-match="${m.id}">
     <div class="row"><h3 class="who">${avatar(players.find((p) => p.id === m.player_id), 'sm')}vs ${esc(pname(m.player_id))}</h3>${sch ? '<span class="badge S">Programado</span>' : badge(m.result)}</div>
     <div class="mut">${fmtDate(m.date)}${m.time ? ' · ' + esc(m.time) : ''}${m.place ? ' · ' + esc(m.place) : ''}</div>
-    <div class="mut">${[m.surface, m.type].filter(Boolean).map(esc).join(' · ')}${m.sets ? ' · <b>' + esc(m.sets) + '</b>' : ''}</div>
+    <div class="mut">${[comp ? '' : m.competition, m.surface, m.type].filter(Boolean).map(esc).join(' · ')}${m.sets ? ' · <b>' + esc(m.sets) + '</b>' : ''}</div>
   </div>`;
 }
 
@@ -136,7 +154,7 @@ function viewHome() {
   const p = played(), s = stats(p), up = upcoming().filter((m) => m.date >= new Date().toISOString().slice(0, 10));
   const form = p.filter((m) => m.result).slice(0, 5).map((m) => `<span class="badge ${m.result}">${m.result === 'W' ? 'V' : 'D'}</span>`).join(' ') || '—';
   const bySurf = SURFACES.map((x) => [x, stats(p.filter((m) => m.surface === x))]).filter(([, st]) => st.n);
-  const byRival = players.map((r) => [r.name, stats(p.filter((m) => m.player_id === r.id))]).filter(([, st]) => st.n).sort((a, b) => b[1].n - a[1].n).slice(0, 8);
+  const byRival = visiblePlayers().map((r) => [r.name, stats(p.filter((m) => m.player_id === r.id))]).filter(([, st]) => st.n).sort((a, b) => b[1].n - a[1].n).slice(0, 8);
   return `<div class="grid">
       <div class="stat"><b>${s.n}</b>Partidos</div><div class="stat"><b>${s.pct}%</b>Victorias</div>
       <div class="stat"><b>${s.w}-${s.l}</b>V-D</div><div class="stat"><b>${streak()}</b>Racha</div></div>
@@ -192,10 +210,10 @@ function exportData(kind) {
   if (kind === 'json') {
     return saveFile(`mi-tenis-copia-${day}.json`, 'application/json', JSON.stringify({ exportado: new Date().toISOString(), players, matches }, null, 2));
   }
-  const cols = ['Fecha', 'Hora', 'Rival', 'Lugar', 'Superficie', 'Tipo', 'Estado', 'Sets', 'Resultado', 'Notas'];
+  const cols = ['Fecha', 'Hora', 'Rival', 'Competición', 'Lugar', 'Superficie', 'Tipo', 'Estado', 'Sets', 'Resultado', 'Notas'];
   const q = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
   const rows = [...matches].sort((a, b) => a.date.localeCompare(b.date)).map((m) =>
-    [m.date, m.time, pname(m.player_id), m.place, m.surface, m.type, m.status === 'played' ? 'Jugado' : 'Programado', m.sets, m.result === 'W' ? 'Victoria' : m.result === 'L' ? 'Derrota' : '', m.notes].map(q).join(';'));
+    [m.date, m.time, pname(m.player_id), m.competition, m.place, m.surface, m.type, m.status === 'played' ? 'Jugado' : 'Programado', m.sets, m.result === 'W' ? 'Victoria' : m.result === 'L' ? 'Derrota' : '', m.notes].map(q).join(';'));
   return saveFile(`mi-tenis-partidos-${day}.csv`, 'text/csv', '\ufeff' + [cols.map(q).join(';'), ...rows].join('\r\n'));
 }
 
@@ -204,7 +222,7 @@ function viewPlayers() {
 }
 
 function playerList() {
-  const list = players.filter((r) => !pq || norm([r.name, r.style, r.strengths, r.weaknesses, r.notes].join(' ')).includes(norm(pq)));
+  const list = visiblePlayers().filter((r) => !pq || norm([r.name, r.style, r.strengths, r.weaknesses, r.notes].join(' ')).includes(norm(pq)));
   if (!list.length) return `<div class="empty">${players.length ? 'Ningún rival coincide.' : 'Aún no hay rivales.<br>Pulsa + para añadir uno.'}</div>`;
   return [...list].sort((a, b) => a.name.localeCompare(b.name)).map((r) => {
     const s = stats(played().filter((m) => m.player_id === r.id));
@@ -224,7 +242,7 @@ function h2h(ms, s) { // cabeza a cabeza contra un rival; ms = partidos jugados,
   ms.forEach((m) => parseSets(m.sets).sets.forEach(([a, b]) => { a > b ? sw++ : b > a && sl++; gw += a; gl += b; }));
   const known = sw + sl > 0;
   const form = ms.filter((m) => m.result).slice(0, 5).map((m) => `<span class="badge ${m.result}">${m.result === 'W' ? 'V' : 'D'}</span>`).join(' ');
-  const rows = ms.map((m) => `<div class="row h2hr"><span>${fmtDate(m.date)}${m.type ? ' · ' + esc(m.type) : ''}${m.surface ? ' · ' + esc(m.surface) : ''}</span><span>${m.sets ? '<b>' + esc(m.sets) + '</b> ' : ''}${badge(m.result)}</span></div>`).join('');
+  const rows = ms.map((m) => `<div class="row h2hr"><span>${fmtDate(m.date)}${m.competition ? ' · ' + esc(m.competition) : ''}${m.surface ? ' · ' + esc(m.surface) : ''}</span><span>${m.sets ? '<b>' + esc(m.sets) + '</b> ' : ''}${badge(m.result)}</span></div>`).join('');
   return `<div class="card h2h">
     <div class="grid h2hg"><div class="stat"><b>${s.w}-${s.l}</b>V-D</div><div class="stat"><b>${s.pct}%</b>Victorias</div>
       <div class="stat"><b>${known ? sw + '-' + sl : '—'}</b>Sets</div><div class="stat"><b>${known ? gw + '-' + gl : '—'}</b>Juegos</div></div>
@@ -245,7 +263,7 @@ async function resizeImg(file, size = 320) { // recorta al centro en cuadrado y 
 
 function playerForm(id) {
   const r = players.find((p) => p.id === id) || {};
-  const matchesOf = id ? played().filter((m) => m.player_id === id) : [];
+  const matchesOf = id ? playedAll().filter((m) => m.player_id === id) : [];
   const s = stats(matchesOf);
   form.innerHTML = `<h2>${id ? esc(r.name) : 'Nuevo rival'}</h2>
     ${id ? h2h(matchesOf, s) : ''}
@@ -277,13 +295,15 @@ function playerForm(id) {
 }
 
 function matchForm(id) {
-  const m = id ? matches.find((x) => x.id === id) : { status: 'played', date: new Date().toISOString().slice(0, 10) };
+  const m = id ? matches.find((x) => x.id === id) : { status: 'played', date: new Date().toISOString().slice(0, 10), competition: comp };
   const manual = m.result && parseSets(m.sets).result !== m.result ? m.result : ''; // resultado fijado a mano (sin sets, o distinto de los sets)
   form.innerHTML = `<h2>${id ? 'Editar partido' : 'Nuevo partido'}</h2>
     <div class="two"><div><label>Estado</label><select name="status"><option value="played" ${m.status === 'played' ? 'selected' : ''}>Jugado</option><option value="scheduled" ${m.status === 'scheduled' ? 'selected' : ''}>Programado</option></select></div>
     <div><label>Fecha</label><input type="date" name="date" required value="${esc(m.date)}"></div></div>
     <label>Rival (escribe uno nuevo o elige)</label><input name="rival" list="rivals" required value="${esc(m.player_id ? pname(m.player_id) : '')}">
     <datalist id="rivals">${players.map((p) => `<option value="${esc(p.name)}">`).join('')}</datalist>
+    <label>Competición (elige o escribe una nueva)</label><input name="competition" list="compsdl" required value="${esc(m.competition)}">
+    <datalist id="compsdl">${compList().map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
     <div class="two"><div><label>Hora</label><input type="time" name="time" value="${esc(m.time)}"></div><div><label>Lugar / club</label><input name="place" value="${esc(m.place)}"></div></div>
     <div class="two"><div><label>Superficie</label><select name="surface">${opts(SURFACES, m.surface)}</select></div><div><label>Tipo</label><select name="type">${opts(TYPES, m.type)}</select></div></div>
     <label>Resultado por sets (tus juegos primero)</label><input name="sets" placeholder="6-4 3-6 7-5" value="${esc(m.sets)}">
@@ -298,6 +318,8 @@ function matchForm(id) {
       let p = players.find((x) => x.name.toLowerCase() === name.toLowerCase());
       if (!p) { p = { id: uid(), name }; await store.save('players', p); }
       const result = res || parseSets(f.sets).result; // lo elegido a mano manda sobre los sets
+      const typed = f.competition.trim();
+      f.competition = compList().find((c) => c.toLowerCase() === typed.toLowerCase()) || typed; // evita duplicados por mayúsculas
       await store.save('matches', { ...f, id: id || uid(), player_id: p.id, result: f.status === 'played' ? result : null });
     });
   };
@@ -311,6 +333,16 @@ async function run(fn) {
 window.dlg = dlg;
 
 /* ---------- Eventos ---------- */
+const compsBar = document.createElement('div');
+compsBar.id = 'comps';
+document.querySelector('header').appendChild(compsBar);
+$('#comps').onclick = (e) => {
+  const b = e.target.closest('[data-comp]');
+  if (!b) return;
+  comp = b.dataset.comp;
+  localStorage.setItem('tenis_comp', comp);
+  render();
+};
 $('#tabs').onclick = (e) => { if (e.target.dataset.tab) { tab = e.target.dataset.tab; render(); } };
 $('#fab').onclick = () => (tab === 'players' ? playerForm() : matchForm());
 const onFilter = (e) => {

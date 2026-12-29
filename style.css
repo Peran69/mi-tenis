@@ -64,3 +64,8 @@ button.danger{background:none;color:var(--red);border:1px solid var(--red);borde
 .three{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .three select{margin:0;padding:9px 6px;font-size:.88rem}
 .actions.left{justify-content:flex-start;margin-top:10px}
+#comps{flex-basis:100%;order:9;display:flex;gap:6px;overflow-x:auto;padding:2px 0 2px;scrollbar-width:none}
+#comps::-webkit-scrollbar{display:none}
+header{flex-wrap:wrap}
+.chip{flex:none;background:#0003;color:#fff;border:0;border-radius:99px;padding:6px 13px;font-size:.88rem;white-space:nowrap}
+.chip.on{background:#fff;color:var(--g);font-weight:700}
