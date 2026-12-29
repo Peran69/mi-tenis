@@ -54,3 +54,8 @@ button.danger{background:none;color:var(--red);border:1px solid var(--red);borde
 .chart .ln{fill:none;stroke:var(--g);stroke-width:2;stroke-linejoin:round}
 .chart .dw{fill:var(--g)}.chart .dl{fill:var(--red)}
 .chart .bw{fill:var(--g)}.chart .bl{fill:var(--red)}
+.h2h{margin:6px 0 12px}
+.h2hg{grid-template-columns:repeat(4,1fr);margin-bottom:8px}
+.h2hg .stat b{font-size:1.15rem}
+.h2hl{margin-top:8px;border-top:1px solid var(--bd)}
+.h2hr{padding:7px 0;border-bottom:1px solid var(--bd);font-size:.88rem}

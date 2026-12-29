@@ -168,6 +168,20 @@ const dlg = $('#dlg'), form = $('#form');
 const opts = (list, sel) => ['', ...list].map((x) => `<option ${x === sel ? 'selected' : ''}>${esc(x)}</option>`).join('');
 const closeBtn = '<button type="button" class="secondary" onclick="dlg.close()">Cancelar</button>';
 
+function h2h(ms, s) { // cabeza a cabeza contra un rival; ms = partidos jugados, del más reciente al más antiguo
+  if (!ms.length) return '<div class="card h2h"><div class="mut">Aún no habéis jugado ningún partido.</div></div>';
+  let sw = 0, sl = 0, gw = 0, gl = 0;
+  ms.forEach((m) => parseSets(m.sets).sets.forEach(([a, b]) => { a > b ? sw++ : b > a && sl++; gw += a; gl += b; }));
+  const known = sw + sl > 0;
+  const form = ms.filter((m) => m.result).slice(0, 5).map((m) => `<span class="badge ${m.result}">${m.result === 'W' ? 'V' : 'D'}</span>`).join(' ');
+  const rows = ms.map((m) => `<div class="row h2hr"><span>${fmtDate(m.date)}${m.type ? ' · ' + esc(m.type) : ''}${m.surface ? ' · ' + esc(m.surface) : ''}</span><span>${m.sets ? '<b>' + esc(m.sets) + '</b> ' : ''}${badge(m.result)}</span></div>`).join('');
+  return `<div class="card h2h">
+    <div class="grid h2hg"><div class="stat"><b>${s.w}-${s.l}</b>V-D</div><div class="stat"><b>${s.pct}%</b>Victorias</div>
+      <div class="stat"><b>${known ? sw + '-' + sl : '—'}</b>Sets</div><div class="stat"><b>${known ? gw + '-' + gl : '—'}</b>Juegos</div></div>
+    <div class="mut">Últimos ${Math.min(5, ms.length)}: ${form || '—'} · ${ms.length} partido${ms.length > 1 ? 's' : ''}</div>
+    <div class="h2hl">${rows}</div></div>`;
+}
+
 async function resizeImg(file, size = 320) { // recorta al centro en cuadrado y comprime a JPEG
   const img = new Image();
   img.src = URL.createObjectURL(file);
@@ -184,7 +198,7 @@ function playerForm(id) {
   const matchesOf = id ? played().filter((m) => m.player_id === id) : [];
   const s = stats(matchesOf);
   form.innerHTML = `<h2>${id ? esc(r.name) : 'Nuevo rival'}</h2>
-    ${id ? `<p class="mut">Balance: ${s.w}V-${s.l}D (${s.pct}%) · ${matchesOf.length} partidos jugados</p>` : ''}
+    ${id ? h2h(matchesOf, s) : ''}
     <div class="photo">${avatar(r, 'lg')}<div>
       <input type="file" id="photoFile" accept="image/*" capture="user" hidden>
       <button type="button" class="secondary" id="photoBtn">📷 ${r.photo ? 'Cambiar foto' : 'Hacer / elegir foto'}</button>
