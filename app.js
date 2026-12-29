@@ -302,23 +302,26 @@ function matchForm(id) {
     <div><label>Fecha</label><input type="date" name="date" required value="${esc(m.date)}"></div></div>
     <label>Rival (escribe uno nuevo o elige)</label><input name="rival" list="rivals" required value="${esc(m.player_id ? pname(m.player_id) : '')}">
     <datalist id="rivals">${players.map((p) => `<option value="${esc(p.name)}">`).join('')}</datalist>
-    <label>Competición (elige o escribe una nueva)</label><input name="competition" list="compsdl" required value="${esc(m.competition)}">
-    <datalist id="compsdl">${compList().map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
+    <label>Competición (puedes cambiarla cuando quieras)</label>
+    <select name="competition" id="compSel" required><option value="">Elige una…</option>${[...new Set([...compList(), m.competition].filter(Boolean))].map((c) => `<option ${c === m.competition ? 'selected' : ''}>${esc(c)}</option>`).join('')}<option value="__new">➕ Otra nueva…</option></select>
+    <input name="competition_new" id="compNew" placeholder="Nombre de la nueva competición" hidden>
     <div class="two"><div><label>Hora</label><input type="time" name="time" value="${esc(m.time)}"></div><div><label>Lugar / club</label><input name="place" value="${esc(m.place)}"></div></div>
     <div class="two"><div><label>Superficie</label><select name="surface">${opts(SURFACES, m.surface)}</select></div><div><label>Tipo</label><select name="type">${opts(TYPES, m.type)}</select></div></div>
     <label>Resultado por sets (tus juegos primero)</label><input name="sets" placeholder="6-4 3-6 7-5" value="${esc(m.sets)}">
     <label>Victoria / derrota</label><select name="res"><option value="">Automático (según los sets)</option><option value="W" ${manual === 'W' ? 'selected' : ''}>Victoria</option><option value="L" ${manual === 'L' ? 'selected' : ''}>Derrota</option></select>
     <label>Notas / sensaciones</label><textarea name="notes" rows="3">${esc(m.notes)}</textarea>
     <div class="actions">${id ? '<button type="button" class="danger" id="del">Borrar</button>' : ''}${closeBtn}<button type="submit">Guardar</button></div>`;
+  $('#compSel').onchange = (e) => { const n = $('#compNew'); n.hidden = e.target.value !== '__new'; n.required = !n.hidden; if (!n.hidden) n.focus(); };
   form.onsubmit = async (e) => {
     e.preventDefault();
-    const { rival, res, ...f } = Object.fromEntries(new FormData(form));
+    const { rival, res, competition_new, ...f } = Object.fromEntries(new FormData(form));
     await run(async () => {
       const name = rival.trim();
       let p = players.find((x) => x.name.toLowerCase() === name.toLowerCase());
       if (!p) { p = { id: uid(), name }; await store.save('players', p); }
       const result = res || parseSets(f.sets).result; // lo elegido a mano manda sobre los sets
-      const typed = f.competition.trim();
+      const typed = (f.competition === '__new' ? competition_new : f.competition).trim();
+      if (!typed) throw new Error('Escribe el nombre de la competición');
       f.competition = compList().find((c) => c.toLowerCase() === typed.toLowerCase()) || typed; // evita duplicados por mayúsculas
       await store.save('matches', { ...f, id: id || uid(), player_id: p.id, result: f.status === 'played' ? result : null });
     });
